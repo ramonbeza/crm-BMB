@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from "react-router-dom";
-import { Users, LayoutDashboard, LogOut, UserCircle2, Calendar, ClipboardList, FolderOpen, Building2, Receipt, FileCheck, Wallet, MessageSquare, BarChart2, Clock, Plug, Scale, UserCog, Briefcase } from "lucide-react";
+import { Users, LayoutDashboard, LogOut, UserCircle2, Calendar, ClipboardList, FolderOpen, Building2, Receipt, FileCheck, Wallet, MessageSquare, BarChart2, Clock, Plug, Scale, UserCog, Briefcase, Banknote } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authStore";
 import { api } from "@/lib/api";
@@ -23,6 +23,7 @@ const navItems: NavItem[] = [
   { to: "/procedimentos", label: "Procedimentos", icon: FolderOpen },
   { to: "/imoveis", label: "Imóveis", icon: Building2, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/orcamentos", label: "Orçamentos", icon: Receipt, allowedRoles: ["admin", "advogado", "estagiario"] },
+  { to: "/recibos", label: "Recibos", icon: Banknote, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/contratos", label: "Contratos", icon: FileCheck, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/financeiro", label: "Financeiro", icon: Wallet, allowedRoles: ["admin"] },
   { to: "/comunicacoes", label: "Comunicações", icon: MessageSquare, allowedRoles: ["admin", "advogado", "estagiario"] },

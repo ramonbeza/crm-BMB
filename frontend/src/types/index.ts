@@ -600,3 +600,31 @@ export interface ProcedureAttachment {
   created_at: string;
 }
 
+
+// ── Recibos de pagamento ─────────────────────────────────────────────────────
+export type PaymentMethod = "especie" | "pix" | "cheque" | "boleto" | "transferencia" | "cartao" | "outro";
+
+export interface PaymentReceipt {
+  id: string;
+  formatted_number: string;
+  client_id: string | null;
+  procedure_id: string | null;
+  payer_name: string;
+  payer_document: string | null;
+  payment_date: string;
+  payment_method: PaymentMethod;
+  payment_method_label: string;
+  amount: string | number;
+  reference: string;
+  issue_city: string;
+  issue_date: string;
+  created_at: string;
+}
+
+export interface PaginatedReceipts {
+  items: PaymentReceipt[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}

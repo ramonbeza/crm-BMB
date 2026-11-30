@@ -16,6 +16,7 @@ import { ProcedureDetailPage } from "@/pages/ProcedureDetailPage";
 import { PropertiesPage } from "@/pages/PropertiesPage";
 import { PropertyDetailPage } from "@/pages/PropertyDetailPage";
 import { QuotesPage } from "@/pages/QuotesPage";
+import { ReceiptsPage } from "@/pages/ReceiptsPage";
 import { QuoteDetailPage } from "@/pages/QuoteDetailPage";
 import { ContractsPage, ContractDetailPage } from "@/pages/ContractsPage";
 import { FinanceiroPage } from "@/pages/FinanceiroPage";
@@ -60,6 +61,7 @@ export default function App() {
               <Route path="/imoveis" element={<PropertiesPage />} />
               <Route path="/imoveis/:id" element={<PropertyDetailPage />} />
               <Route path="/orcamentos" element={<QuotesPage />} />
+              <Route path="/recibos" element={<ReceiptsPage />} />
               <Route path="/orcamentos/:id" element={<QuoteDetailPage />} />
               <Route path="/contratos" element={<ContractsPage />} />
               <Route path="/contratos/:id" element={<ContractDetailPage />} />
