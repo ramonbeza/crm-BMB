@@ -18,11 +18,19 @@ OptionalEmail = Annotated[EmailStr | None, BeforeValidator(_empty_str_to_none)]
 OptionalStr = Annotated[str | None, BeforeValidator(_empty_str_to_none)]
 
 
+def _none_to_empty(v: object) -> object:
+    return "" if v is None else v
+
+
+# Telefone é opcional: aceita null/"" e guarda "" (coluna phone é NOT NULL)
+OptionalPhone = Annotated[str, BeforeValidator(_none_to_empty)]
+
+
 # ── PF ────────────────────────────────────────────────────────────────────────
 
 class ClientPFData(BaseModel):
     name: str
-    cpf: str
+    cpf: OptionalStr = None
     birth_date: date | None = None
     civil_status: OptionalStr = None
     rg: OptionalStr = None
@@ -31,7 +39,9 @@ class ClientPFData(BaseModel):
 
     @field_validator("cpf")
     @classmethod
-    def cpf_format(cls, v: str) -> str:
+    def cpf_format(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
         digits = "".join(c for c in v if c.isdigit())
         if len(digits) != 11:
             raise ValueError("CPF deve conter 11 dígitos")
@@ -40,14 +50,14 @@ class ClientPFData(BaseModel):
 
 class ClientPFCreate(BaseModel):
     client_type: Literal[ClientType.PF] = ClientType.PF
-    phone: str = ""
+    phone: OptionalPhone = ""
     email: OptionalEmail = None
     notes: OptionalStr = None
     pf_data: ClientPFData
 
 
 class ClientPFUpdate(BaseModel):
-    phone: str | None = None
+    phone: OptionalStr = None
     email: OptionalEmail = None
     notes: OptionalStr = None
     pf_data: ClientPFData | None = None
@@ -85,14 +95,14 @@ class ClientPJData(BaseModel):
 
 class ClientPJCreate(BaseModel):
     client_type: Literal[ClientType.PJ] = ClientType.PJ
-    phone: str = ""
+    phone: OptionalPhone = ""
     email: OptionalEmail = None
     notes: OptionalStr = None
     pj_data: ClientPJData
 
 
 class ClientPJUpdate(BaseModel):
-    phone: str | None = None
+    phone: OptionalStr = None
     email: OptionalEmail = None
     notes: OptionalStr = None
     pj_data: ClientPJData | None = None

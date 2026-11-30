@@ -43,7 +43,7 @@ class ClientPF(Base, UUIDMixin):
         UUID(as_uuid=True), ForeignKey("clients.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     name: Mapped[str] = mapped_column(String(300), nullable=False, index=True)
-    cpf: Mapped[str] = mapped_column(String(14), unique=True, nullable=False, index=True)
+    cpf: Mapped[str | None] = mapped_column(String(14), unique=True, nullable=True, index=True)
     birth_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     civil_status: Mapped[str | None] = mapped_column(String(30), nullable=True)
     rg: Mapped[str | None] = mapped_column(String(30), nullable=True)

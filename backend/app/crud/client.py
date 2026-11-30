@@ -85,8 +85,8 @@ class CRUDClient(CRUDBase[Client]):
     async def update_pf(
         self, db: AsyncSession, *, db_obj: Client, obj_in: ClientPFUpdate
     ) -> Client:
-        if obj_in.phone is not None:
-            db_obj.phone = obj_in.phone
+        if "phone" in obj_in.model_fields_set:
+            db_obj.phone = obj_in.phone or ""
         if obj_in.email is not None:
             db_obj.email = obj_in.email
         if obj_in.notes is not None:
@@ -98,7 +98,7 @@ class CRUDClient(CRUDBase[Client]):
             data = obj_in.pf_data
             for field in ("name", "cpf", "birth_date", "civil_status", "rg", "cnh", "address"):
                 val = getattr(data, field)
-                if val is not None:
+                if val is not None or (field == "cpf" and "cpf" in data.model_fields_set):
                     setattr(pf, field, val)
             db.add(pf)
 
@@ -108,8 +108,8 @@ class CRUDClient(CRUDBase[Client]):
     async def update_pj(
         self, db: AsyncSession, *, db_obj: Client, obj_in: ClientPJUpdate
     ) -> Client:
-        if obj_in.phone is not None:
-            db_obj.phone = obj_in.phone
+        if "phone" in obj_in.model_fields_set:
+            db_obj.phone = obj_in.phone or ""
         if obj_in.email is not None:
             db_obj.email = obj_in.email
         if obj_in.notes is not None:
@@ -178,7 +178,7 @@ class CRUDClient(CRUDBase[Client]):
         for c in clients:
             if c.client_type == ClientType.PF and c.pf_data:
                 display_name = c.pf_data.name
-                document = c.pf_data.cpf
+                document = c.pf_data.cpf or "—"
             elif c.client_type == ClientType.PJ and c.pj_data:
                 display_name = c.pj_data.company_name
                 document = c.pj_data.cnpj

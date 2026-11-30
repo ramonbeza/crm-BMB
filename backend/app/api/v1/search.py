@@ -133,7 +133,7 @@ async def global_search(
                 id=client.id,
                 client_type="PF",
                 name=pf.name,
-                document=pf.cpf,
+                document=pf.cpf or "",
                 phone=client.phone,
                 email=client.email,
             ))

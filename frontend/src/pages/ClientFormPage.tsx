@@ -12,12 +12,12 @@ import type { ClientDetail } from "@/types";
 
 const pfSchema = z.object({
   client_type: z.literal("PF"),
-  phone: z.string().min(8, "Telefone obrigatório"),
+  phone: z.string().optional(),
   email: z.string().email("Email inválido").optional().or(z.literal("")),
   notes: z.string().optional(),
   pf_data: z.object({
     name: z.string().min(2, "Nome obrigatório"),
-    cpf: z.string().min(11, "CPF obrigatório"),
+    cpf: z.string().optional(),
     birth_date: z.string().optional(),
     civil_status: z.string().optional(),
     rg: z.string().optional(),
@@ -28,7 +28,7 @@ const pfSchema = z.object({
 
 const pjSchema = z.object({
   client_type: z.literal("PJ"),
-  phone: z.string().min(8, "Telefone obrigatório"),
+  phone: z.string().optional(),
   email: z.string().email("Email inválido").optional().or(z.literal("")),
   notes: z.string().optional(),
   pj_data: z.object({
@@ -272,7 +272,7 @@ export function ClientFormPage() {
     if (existing.client_type === "PF") {
       pfForm.reset({
         client_type: "PF",
-        phone: existing.phone,
+        phone: existing.phone ?? "",
         email: existing.email ?? "",
         notes: existing.notes ?? "",
         pf_data: {
@@ -288,7 +288,7 @@ export function ClientFormPage() {
     } else {
       pjForm.reset({
         client_type: "PJ",
-        phone: existing.phone,
+        phone: existing.phone ?? "",
         email: existing.email ?? "",
         notes: existing.notes ?? "",
         pj_data: {
@@ -404,10 +404,10 @@ export function ClientFormPage() {
             <Field label="Nome completo *" error={pfForm.formState.errors.pf_data?.name?.message}>
               <input {...pfForm.register("pf_data.name")} className={inputCls} />
             </Field>
-            <Field label="CPF *" error={pfForm.formState.errors.pf_data?.cpf?.message}>
+            <Field label="CPF" error={pfForm.formState.errors.pf_data?.cpf?.message}>
               <input {...pfForm.register("pf_data.cpf")} placeholder="000.000.000-00" className={inputCls} />
             </Field>
-            <Field label="Telefone *" error={pfForm.formState.errors.phone?.message}>
+            <Field label="Telefone" error={pfForm.formState.errors.phone?.message}>
               <input {...pfForm.register("phone")} placeholder="(11) 99999-9999" className={inputCls} />
             </Field>
             <Field label="E-mail">
@@ -514,7 +514,7 @@ export function ClientFormPage() {
                 }}
               />
             </div>
-            <Field label="Telefone *" error={pjForm.formState.errors.phone?.message}>
+            <Field label="Telefone" error={pjForm.formState.errors.phone?.message}>
               <input {...pjForm.register("phone")} placeholder="(11) 99999-9999" className={inputCls} />
             </Field>
             <Field label="E-mail">

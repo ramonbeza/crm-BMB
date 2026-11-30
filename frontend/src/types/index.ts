@@ -21,7 +21,7 @@ export type ClientType = "PF" | "PJ";
 
 export interface ClientPFData {
   name: string;
-  cpf: string;
+  cpf?: string | null;
   birth_date?: string | null;
   civil_status?: string | null;
   rg?: string | null;
