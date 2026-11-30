@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import InternalOnly, get_session
-from app.core.receipt_pdf import generate_receipt_pdf
+from app.core.receipt_pdf import generate_receipt_docx, generate_receipt_pdf
 from app.models.receipt import PAYMENT_METHOD_LABELS, PaymentReceipt
 from app.schemas.receipt import PaginatedReceipts, ReceiptCreate, ReceiptRead, ReceiptUpdate
 
@@ -135,14 +135,8 @@ async def delete_receipt(
     await db.flush()
 
 
-@router.get("/{receipt_id}/pdf", summary="Baixar recibo em PDF")
-async def download_receipt_pdf(
-    receipt_id: UUID,
-    _: InternalOnly,
-    db: Annotated[AsyncSession, Depends(get_session)],
-):
-    r = await _get_or_404(db, receipt_id)
-    pdf = generate_receipt_pdf(
+def _doc_kwargs(r: PaymentReceipt) -> dict:
+    return dict(
         formatted_number=r.formatted_number,
         payer_name=r.payer_name,
         payer_document=r.payer_document,
@@ -154,8 +148,31 @@ async def download_receipt_pdf(
         issue_city=r.issue_city,
         issue_date=r.issue_date,
     )
+
+
+@router.get("/{receipt_id}/pdf", summary="Baixar recibo em PDF")
+async def download_receipt_pdf(
+    receipt_id: UUID,
+    _: InternalOnly,
+    db: Annotated[AsyncSession, Depends(get_session)],
+):
+    r = await _get_or_404(db, receipt_id)
     return Response(
-        content=pdf,
+        content=generate_receipt_pdf(**_doc_kwargs(r)),
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{r.formatted_number}.pdf"'},
+    )
+
+
+@router.get("/{receipt_id}/docx", summary="Baixar recibo em Word")
+async def download_receipt_docx(
+    receipt_id: UUID,
+    _: InternalOnly,
+    db: Annotated[AsyncSession, Depends(get_session)],
+):
+    r = await _get_or_404(db, receipt_id)
+    return Response(
+        content=generate_receipt_docx(**_doc_kwargs(r)),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{r.formatted_number}.docx"'},
     )

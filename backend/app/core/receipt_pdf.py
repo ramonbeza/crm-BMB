@@ -31,12 +31,6 @@ CHEQUE_CLAUSE = (
     "inteira responsabilidade do(a) Pagador(a)."
 )
 
-SIGNATORIES = [
-    "Ramon Gracia Beza - OAB/SC 63.770",
-    "Arthur Uliano Miranda - OAB/SC 67.947",
-    "Lenita Weber Bonetti de Freitas - OAB/SC 72.244",
-]
-
 _MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
           "agosto", "setembro", "outubro", "novembro", "dezembro"]
 
@@ -122,6 +116,27 @@ def _data_extenso(d: date) -> str:
     return f"{d.day} de {_MESES[d.month - 1]} de {d.year}"
 
 
+def _receipt_parts(
+    *, payer_name: str, payer_document: str | None, payment_date: date, payment_method_label: str,
+    is_cheque: bool, amount: Decimal | float, reference: str, issue_city: str, issue_date: date,
+) -> dict:
+    """Conteúdo textual do recibo, compartilhado entre PDF e Word."""
+    return {
+        "blocks": [
+            ("Recebedor:", recebedor_text(), False),
+            ("Pagador(a)/Cliente:", payer_name + (f" - CPF/CNPJ: {payer_document}" if payer_document else ""), False),
+            ("Data do pagamento:", payment_date.strftime("%d/%m/%Y"), False),
+            ("Forma do pagamento:", payment_method_label, False),
+        ],
+        "cheque_clause": CHEQUE_CLAUSE if is_cheque else None,
+        "after_cheque": [
+            ("Valor:", f"{_brl(amount)} ({valor_por_extenso(amount)})", True),
+            ("Referência/Serviço:", reference, False),
+        ],
+        "place_date": f"{issue_city}, {_data_extenso(issue_date)}.",
+    }
+
+
 class _ReceiptPDF(FPDF):
     def footer(self) -> None:
         self.set_y(-14)
@@ -174,37 +189,123 @@ def generate_receipt_pdf(
                        new_x="LMARGIN", new_y="NEXT")
         pdf.ln(3)
 
-    bloco("Recebedor:", recebedor_text())
-    pagador = payer_name + (f" - CPF/CNPJ: {payer_document}" if payer_document else "")
-    bloco("Pagador(a)/Cliente:", pagador)
-    bloco("Data do pagamento:", payment_date.strftime("%d/%m/%Y"))
-    bloco("Forma do pagamento:", payment_method_label)
-    if is_cheque:
+    parts = _receipt_parts(
+        payer_name=payer_name, payer_document=payer_document, payment_date=payment_date,
+        payment_method_label=payment_method_label, is_cheque=is_cheque, amount=amount,
+        reference=reference, issue_city=issue_city, issue_date=issue_date,
+    )
+    for label, texto, bold in parts["blocks"]:
+        bloco(label, texto, bold)
+    if parts["cheque_clause"]:
         pdf.set_font("Helvetica", "I", 9)
         pdf.set_text_color(70, 70, 70)
-        pdf.multi_cell(0, 5, _l1(CHEQUE_CLAUSE), align="J", new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(0, 5, _l1(parts["cheque_clause"]), align="J", new_x="LMARGIN", new_y="NEXT")
         pdf.ln(3)
-    bloco("Valor:", f"{_brl(amount)} ({valor_por_extenso(amount)})", bold_text=True)
-    bloco("Referência/Serviço:", reference)
+    for label, texto, bold in parts["after_cheque"]:
+        bloco(label, texto, bold)
 
     pdf.ln(4)
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(30, 30, 30)
-    pdf.cell(0, 6, _l1(f"{issue_city}, {_data_extenso(issue_date)}."), align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 6, _l1(parts["place_date"]), align="R", new_x="LMARGIN", new_y="NEXT")
 
-    # Assinaturas
-    if pdf.get_y() > pdf.h - 85:
+    # Assinatura única do escritório
+    if pdf.get_y() > pdf.h - 60:
         pdf.add_page()
-    pdf.ln(12)
-    for nome in SIGNATORIES:
-        y = pdf.get_y()
-        pdf.set_draw_color(120, 120, 120)
-        pdf.set_line_width(0.3)
-        pdf.line(pdf.w / 2 - 45, y + 8, pdf.w / 2 + 45, y + 8)
-        pdf.set_xy(margin, y + 9)
-        pdf.set_font("Helvetica", "", 8)
-        pdf.set_text_color(90, 90, 90)
-        pdf.cell(0, 4, _l1(nome), align="C", new_x="LMARGIN", new_y="NEXT")
-        pdf.ln(6)
+    pdf.ln(22)
+    y = pdf.get_y()
+    pdf.set_draw_color(120, 120, 120)
+    pdf.set_line_width(0.3)
+    pdf.line(pdf.w / 2 - 55, y, pdf.w / 2 + 55, y)
+    pdf.set_xy(margin, y + 1.5)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(60, 60, 60)
+    pdf.cell(0, 5, _l1(FIRM_NAME), align="C", new_x="LMARGIN", new_y="NEXT")
 
     return bytes(pdf.output())
+
+
+def generate_receipt_docx(
+    *,
+    formatted_number: str,
+    payer_name: str,
+    payer_document: str | None,
+    payment_date: date,
+    payment_method_label: str,
+    is_cheque: bool,
+    amount: Decimal | float,
+    reference: str,
+    issue_city: str,
+    issue_date: date,
+) -> bytes:
+    """Recibo em Word (.docx) editável, com o mesmo conteúdo do PDF."""
+    from io import BytesIO
+
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Cm, Pt, RGBColor
+
+    parts = _receipt_parts(
+        payer_name=payer_name, payer_document=payer_document, payment_date=payment_date,
+        payment_method_label=payment_method_label, is_cheque=is_cheque, amount=amount,
+        reference=reference, issue_city=issue_city, issue_date=issue_date,
+    )
+
+    doc = Document()
+    sec = doc.sections[0]
+    sec.left_margin = sec.right_margin = Cm(2.5)
+    sec.top_margin = sec.bottom_margin = Cm(2.2)
+    normal = doc.styles["Normal"]
+    normal.font.name = "Arial"
+    normal.font.size = Pt(11)
+
+    def centered(text: str, size: int, bold: bool = False, color: tuple[int, int, int] | None = None, after: int = 4):
+        para = doc.add_paragraph()
+        para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        para.paragraph_format.space_after = Pt(after)
+        run = para.add_run(text)
+        run.bold = bold
+        run.font.size = Pt(size)
+        if color:
+            run.font.color.rgb = RGBColor(*color)
+        return para
+
+    centered(FIRM_NAME, 14, bold=True, color=(30, 80, 160), after=14)
+    centered("RECIBO DE PAGAMENTO", 17, bold=True, after=2)
+    centered(f"Nº {formatted_number}", 9, color=(110, 110, 110), after=16)
+
+    def block(label: str, texto: str, bold_text: bool) -> None:
+        para = doc.add_paragraph()
+        para.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        para.paragraph_format.space_after = Pt(8)
+        para.add_run(label + " ").bold = True
+        para.add_run(texto).bold = bold_text
+
+    for label, texto, bold in parts["blocks"]:
+        block(label, texto, bold)
+    if parts["cheque_clause"]:
+        para = doc.add_paragraph()
+        para.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        para.paragraph_format.space_after = Pt(8)
+        run = para.add_run(parts["cheque_clause"])
+        run.italic = True
+        run.font.size = Pt(10)
+    for label, texto, bold in parts["after_cheque"]:
+        block(label, texto, bold)
+
+    place = doc.add_paragraph()
+    place.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    place.paragraph_format.space_before = Pt(14)
+    place.add_run(parts["place_date"])
+
+    for _ in range(2):
+        doc.add_paragraph()
+    line = doc.add_paragraph("_" * 46)
+    line.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    line.paragraph_format.space_after = Pt(0)
+    sig = doc.add_paragraph(FIRM_NAME)
+    sig.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+    buf = BytesIO()
+    doc.save(buf)
+    return buf.getvalue()

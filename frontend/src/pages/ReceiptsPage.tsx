@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Pencil, Search, Trash2, X } from "lucide-react";
+import { Download, FileText, Pencil, Search, Trash2, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { PaginatedClients, PaginatedReceipts, PaymentMethod, PaymentReceipt } from "@/types";
 import { formatDate } from "@/lib/utils";
@@ -105,12 +105,12 @@ export function ReceiptsPage() {
     },
   });
 
-  const downloadPdf = async (r: PaymentReceipt) => {
-    const res = await api.get(`/receipts/${r.id}/pdf`, { responseType: "blob" });
-    const href = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+  const downloadFile = async (r: PaymentReceipt, kind: "pdf" | "docx") => {
+    const res = await api.get(`/receipts/${r.id}/${kind}`, { responseType: "blob" });
+    const href = URL.createObjectURL(new Blob([res.data]));
     const a = document.createElement("a");
     a.href = href;
-    a.download = `${r.formatted_number}.pdf`;
+    a.download = `${r.formatted_number}.${kind}`;
     a.click();
     URL.revokeObjectURL(href);
   };
@@ -199,8 +199,11 @@ export function ReceiptsPage() {
                   <td className="px-4 py-3 text-gray-600 max-w-[260px] truncate" title={r.reference}>{r.reference}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1 justify-end">
-                      <button onClick={() => downloadPdf(r)} title="Baixar PDF" className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50">
+                      <button onClick={() => downloadFile(r, "pdf")} title="Baixar PDF" className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50">
                         <Download size={15} />
+                      </button>
+                      <button onClick={() => downloadFile(r, "docx")} title="Baixar Word (.docx)" className="p-1.5 rounded text-gray-400 hover:text-blue-600 hover:bg-blue-50">
+                        <FileText size={15} />
                       </button>
                       <button onClick={() => openEdit(r)} title="Editar" className="p-1.5 rounded text-gray-400 hover:text-primary-600 hover:bg-primary-50">
                         <Pencil size={15} />
