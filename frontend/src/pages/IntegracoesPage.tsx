@@ -44,7 +44,7 @@ export function IntegracoesPage() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuthStore();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = !!user && user.role !== "despachante_externo"; // todos os logins internos têm a visão de admin
   const isDespachante = user?.role === "despachante_externo";
 
   // Detecta retorno do callback OAuth

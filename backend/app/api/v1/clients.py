@@ -108,7 +108,7 @@ async def extract_document(
 
 
 def _can_delete(user) -> bool:
-    return user.role in (UserRole.admin, UserRole.advogado)
+    return user.role != UserRole.despachante_externo
 
 
 @router.get("", response_model=PaginatedClients)

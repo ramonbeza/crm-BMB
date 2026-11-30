@@ -458,7 +458,7 @@ export function ProcedureDetailPage() {
                   {statusLabel[s]}
                 </button>
               ))}
-              {(currentUser?.role === "admin" || currentUser?.role === "advogado") && (
+              {isInternal && (
                 <>
                   <div className="h-4 w-px bg-gray-200" />
                   <button
@@ -566,7 +566,7 @@ export function ProcedureDetailPage() {
       <ChecklistPanel procedureId={p.id} items={p.checklist_items} />
 
       {/* Financeiro */}
-      <FinancialPanel procedureId={p.id} />
+      {currentUser?.role === "admin" && <FinancialPanel procedureId={p.id} />}
 
       {/* Extração de documentos */}
       <div className="bg-white border border-gray-200 rounded-xl p-6 mt-5">
@@ -586,10 +586,7 @@ export function ProcedureDetailPage() {
           <ProcedureCollabPanel
             procedureId={p.id}
             users={allUsers}
-            canTransfer={
-              currentUser?.role === "admin" ||
-              p.responsible_user_id === currentUser?.id
-            }
+            canTransfer
           />
         </div>
       )}

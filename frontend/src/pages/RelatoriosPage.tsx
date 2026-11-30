@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, FolderOpen, FileCheck } from "lucide-react";
 import { api } from "@/lib/api";
+import { useAuthStore } from "@/store/authStore";
 
 // ── helpers ── download blob via Axios (preserves auth headers)
 async function downloadBlob(url: string, filename: string) {
@@ -76,6 +77,7 @@ type Tab = "procedimentos" | "financeiro";
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export function RelatoriosPage() {
+  const user = useAuthStore((s) => s.user);
   const [tab, setTab] = useState<Tab>("procedimentos");
   const [filterStatus, setFilterStatus] = useState("");
   const filterTipo = "";
@@ -123,7 +125,7 @@ export function RelatoriosPage() {
 
       {/* Tabs */}
       <div className="flex gap-1 bg-gray-100 rounded-lg p-1 w-fit">
-        {(["procedimentos", "financeiro"] as Tab[]).map((t) => (
+        {((user?.role === "admin" ? ["procedimentos", "financeiro"] : ["procedimentos"]) as Tab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}

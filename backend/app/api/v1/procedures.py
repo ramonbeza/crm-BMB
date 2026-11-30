@@ -117,8 +117,8 @@ async def minha_area(
     db: Annotated[AsyncSession, Depends(get_session)],
     only_mine: bool = Query(False),
 ):
-    """Procedimentos em andamento do usuário logado. Admin vê todos por padrão,
-    mas pode restringir aos seus com only_mine=true; demais perfis sempre veem só os seus."""
+    """Procedimentos em andamento. Todos os logins internos veem todos por padrão e
+    podem restringir aos seus com only_mine=true."""
     try:
         return await _minha_area_impl(current_user, db, only_mine=only_mine)
     except Exception:
@@ -141,7 +141,7 @@ async def _minha_area_impl(current_user, db, *, only_mine: bool = False):
         .where(Procedure.status == ProcedureStatus.em_andamento)
         .order_by(Procedure.updated_at.desc())
     )
-    if current_user.role != UserRole.admin or only_mine:
+    if only_mine:
         stmt = stmt.where(Procedure.responsible_user_id == current_user.id)
 
     procs = (await db.execute(stmt)).scalars().all()
@@ -274,11 +274,6 @@ async def delete_procedure(
     current_user: InternalOnly,
     db: Annotated[AsyncSession, Depends(get_session)],
 ):
-    if current_user.role not in (UserRole.admin, UserRole.advogado):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Apenas admin ou advogado podem excluir procedimentos",
-        )
     p = await crud_procedure.get_full(db, procedure_id)
     if not p:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Procedimento não encontrado")
@@ -306,9 +301,7 @@ async def transferir_procedimento(
     if not p:
         raise HTTPException(status_code=404, detail="Procedimento não encontrado")
 
-    # Quem pode transferir: admin ou responsável atual
-    if current_user.role != UserRole.admin and p.responsible_user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Apenas o responsável atual ou administrador pode transferir.")
+    # Qualquer login interno (InternalOnly) pode transferir um procedimento.
 
     # Valida usuário de destino
     dest = await db.scalar(sa.select(User).where(User.id == body.to_user_id))
@@ -476,9 +469,6 @@ async def deletar_comentario(
     )
     if not c:
         raise HTTPException(status_code=404, detail="Comentário não encontrado")
-    if c.author_id != current_user.id and current_user.role != UserRole.admin:
-        raise HTTPException(status_code=403, detail="Só o autor ou admin pode excluir este comentário")
-
     await db.delete(c)
     await db.flush()
 
@@ -689,9 +679,6 @@ async def deletar_anexo(
     )
     if not a:
         raise HTTPException(status_code=404, detail="Anexo não encontrado")
-    if a.uploaded_by_id != current_user.id and current_user.role != UserRole.admin:
-        raise HTTPException(status_code=403, detail="Só o uploader ou admin pode excluir este anexo")
-
     try:
         minio_client = Minio(
             settings.MINIO_ENDPOINT,

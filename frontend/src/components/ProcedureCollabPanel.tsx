@@ -12,7 +12,6 @@ import {
 import type { ForwardRefExoticComponent, RefAttributes } from "react";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
-import { useAuthStore } from "@/store/authStore";
 import type {
   ProcedureComment, ProcedureTask, ProcedureTransfer, ProcedureAttachment,
   User, TaskStatus,
@@ -29,7 +28,6 @@ const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 // ── Comments ──────────────────────────────────────────────────────────────────
 
 function CommentsTab({ procedureId }: { procedureId: string }) {
-  const { user } = useAuthStore();
   const qc = useQueryClient();
   const [text, setText] = useState("");
 
@@ -64,7 +62,7 @@ function CommentsTab({ procedureId }: { procedureId: string }) {
               <span className="text-xs font-medium text-gray-700">{c.author_name ?? "—"}</span>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-gray-400">{formatDate(c.created_at)}</span>
-                {(c.author_id === user?.id || user?.role === "admin") && (
+                {(
                   <button
                     onClick={() => remove.mutate(c.id)}
                     className="text-gray-300 hover:text-red-500 transition-colors"
@@ -359,7 +357,6 @@ function TransfersTab({ procedureId, users, canTransfer }: {
 // ── Attachments ───────────────────────────────────────────────────────────────
 
 function AttachmentsTab({ procedureId }: { procedureId: string }) {
-  const { user } = useAuthStore();
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -426,7 +423,7 @@ function AttachmentsTab({ procedureId }: { procedureId: string }) {
                 {a.file_size ? ` · ${fmt(a.file_size)}` : ""}
               </p>
             </div>
-            {(a.uploaded_by_id === user?.id || user?.role === "admin") && (
+            {(
               <button
                 onClick={() => remove.mutate(a.id)}
                 className="text-gray-300 hover:text-red-500 shrink-0 transition-colors"

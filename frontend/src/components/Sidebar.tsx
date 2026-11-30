@@ -24,13 +24,13 @@ const navItems: NavItem[] = [
   { to: "/imoveis", label: "Imóveis", icon: Building2, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/orcamentos", label: "Orçamentos", icon: Receipt, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/contratos", label: "Contratos", icon: FileCheck, allowedRoles: ["admin", "advogado", "estagiario"] },
-  { to: "/financeiro", label: "Financeiro", icon: Wallet, allowedRoles: ["admin", "advogado", "estagiario"] },
+  { to: "/financeiro", label: "Financeiro", icon: Wallet, allowedRoles: ["admin"] },
   { to: "/comunicacoes", label: "Comunicações", icon: MessageSquare, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/prazos", label: "Prazos", icon: Clock, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/relatorios", label: "Relatórios", icon: BarChart2, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/integracoes", label: "Integrações", icon: Plug, allowedRoles: ["admin", "advogado", "estagiario"] },
   { to: "/legislacao", label: "Legislação", icon: Scale, allowedRoles: ["admin", "advogado", "estagiario"] },
-  { to: "/usuarios", label: "Usuários", icon: UserCog, allowedRoles: ["admin"] },
+  { to: "/usuarios", label: "Usuários", icon: UserCog, allowedRoles: ["admin", "advogado", "estagiario"] },
 ];
 
 const roleLabel: Record<UserRole, string> = {

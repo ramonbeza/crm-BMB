@@ -264,11 +264,11 @@ export function UsersPage() {
   });
 
   // Só admin acessa esta página
-  if (me?.role !== "admin") {
+  if (!me || me.role === "despachante_externo") {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-3">
         <Shield className="text-gray-300" size={40} />
-        <p className="text-gray-500 text-sm">Acesso restrito a administradores.</p>
+        <p className="text-gray-500 text-sm">Acesso restrito a usuários internos do escritório.</p>
       </div>
     );
   }

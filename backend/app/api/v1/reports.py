@@ -15,7 +15,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.deps import CurrentUser, InternalOnly, get_session
+from app.core.deps import AdminOnly, CurrentUser, InternalOnly, get_session
+from app.models.user import UserRole
 from app.models.client import Client, ClientType
 from app.models.financial import FinancialEntry
 from app.models.meeting import Meeting
@@ -62,7 +63,7 @@ def _proc_opts():
 
 @router.get("/dashboard")
 async def dashboard_kpis(
-    _: InternalOnly,
+    current_user: InternalOnly,
     db: Annotated[AsyncSession, Depends(get_session)],
 ):
     now = datetime.now(timezone.utc)
@@ -241,12 +242,17 @@ async def dashboard_kpis(
         },
         "orcamentos": {"assinados": orc_assinados},
         "contratos": {"ativos": contratos_ativos},
-        "financeiro": {
-            "honorarios_a_receber": float(hon_a_receber),
-            "honorarios_recebidos_mes": float(hon_recebidos_mes),
-            "custas_pendentes": float(custas_pend_val or 0),
-            "repasses_pendentes": float(repasses_pend_val or 0),
-        },
+        "financeiro": (
+            {
+                "honorarios_a_receber": float(hon_a_receber),
+                "honorarios_recebidos_mes": float(hon_recebidos_mes),
+                "custas_pendentes": float(custas_pend_val or 0),
+                "repasses_pendentes": float(repasses_pend_val or 0),
+            }
+            if current_user.role == UserRole.admin
+            else {"honorarios_a_receber": 0.0, "honorarios_recebidos_mes": 0.0,
+                  "custas_pendentes": 0.0, "repasses_pendentes": 0.0}
+        ),
         "reunioes_hoje": reunioes_hoje,
         "prazos": {
             "proximos": await _enrich_stages(etapas_prox),
@@ -328,7 +334,7 @@ async def report_procedures(
 
 @router.get("/financial")
 async def report_financial(
-    _: InternalOnly,
+    _: AdminOnly,
     db: Annotated[AsyncSession, Depends(get_session)],
 ):
     contracts = (
@@ -409,7 +415,7 @@ async def report_financial(
 
 @router.get("/deadlines")
 async def report_deadlines(
-    _: InternalOnly,
+    current_user: InternalOnly,
     db: Annotated[AsyncSession, Depends(get_session)],
     days_ahead: int = Query(30, ge=1, le=365),
 ):
@@ -516,6 +522,8 @@ async def report_deadlines(
             "client_name": _client_name(proc.client) if proc else None,
         })
 
+    if current_user.role != UserRole.admin:  # financeiro é restrito ao admin
+        fin_items = []
     all_upcoming = sorted(stage_items + fin_items, key=lambda x: x["due_date"] or "")
 
     return {
@@ -597,7 +605,7 @@ async def export_procedures_xlsx(
 
 @router.get("/export/financial.xlsx")
 async def export_financial_xlsx(
-    _: InternalOnly,
+    _: AdminOnly,
     db: Annotated[AsyncSession, Depends(get_session)],
 ):
     import openpyxl

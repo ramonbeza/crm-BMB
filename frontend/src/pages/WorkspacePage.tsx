@@ -156,9 +156,9 @@ function WorkspaceCard({
 export function WorkspacePage() {
   const qc = useQueryClient();
   const { user } = useAuthStore();
-  const isAdmin = user?.role === "admin";
+  const isAdmin = !!user; // todos os logins internos têm a visão de admin (Todos / Meus)
 
-  const [onlyMine, setOnlyMine] = useState(false);
+  const [onlyMine, setOnlyMine] = useState(user?.role !== "admin");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("updated");
   const [dragId, setDragId] = useState<string | null>(null);

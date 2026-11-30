@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useAuthStore } from "@/store/authStore";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Layout } from "@/components/Layout";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -31,6 +33,13 @@ const queryClient = new QueryClient({
   },
 });
 
+// Financeiro é restrito a administradores
+function AdminOnlyRoute({ children }: { children: ReactNode }) {
+  const user = useAuthStore((s) => s.user);
+  if (user?.role !== "admin") return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -54,7 +63,7 @@ export default function App() {
               <Route path="/orcamentos/:id" element={<QuoteDetailPage />} />
               <Route path="/contratos" element={<ContractsPage />} />
               <Route path="/contratos/:id" element={<ContractDetailPage />} />
-              <Route path="/financeiro" element={<FinanceiroPage />} />
+              <Route path="/financeiro" element={<AdminOnlyRoute><FinanceiroPage /></AdminOnlyRoute>} />
               <Route path="/comunicacoes" element={<ComunicacoesPage />} />
               <Route path="/prazos" element={<PrazosPage />} />
               <Route path="/relatorios" element={<RelatoriosPage />} />

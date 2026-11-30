@@ -21,7 +21,7 @@ from googleapiclient.discovery import build
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.deps import AdminOnly, InternalOnly
+from app.core.deps import InternalOnly
 from app.db.session import get_session
 from app.models.integration import GoogleCalendarToken
 from app.models.user import User, UserRole
@@ -175,7 +175,7 @@ async def google_status(
 
 @router.get("/google/all-status", summary="Status Google Calendar de todos os usuários (admin)")
 async def google_all_status(
-    _: AdminOnly,
+    _: InternalOnly,
     db: Annotated[AsyncSession, Depends(get_session)],
 ) -> list[dict[str, Any]]:
     """Retorna o status de conexão do Google Calendar de todos os usuários internos."""

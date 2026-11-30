@@ -246,8 +246,8 @@ export function DashboardPage() {
         />
       </div>
 
-      {/* Financial KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Financial KPIs — somente admin */}
+      {user?.role === "admin" && <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           label="Honorários a receber"
           value={fmt(data.financeiro.honorarios_a_receber)}
@@ -277,7 +277,7 @@ export function DashboardPage() {
           color="bg-purple-50 text-purple-600"
           to="/financeiro"
         />
-      </div>
+      </div>}
 
       {/* Alerts + Prazo row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
