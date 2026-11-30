@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, Circle, Clock, AlertCircle, ChevronDown, ChevronUp, FileText, Plus, Receipt, User, Briefcase, DollarSign, X, Sparkles, ExternalLink, Copy, Check, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Circle, Clock, AlertCircle, ChevronDown, ChevronUp, FileText, Plus, Receipt, User, Briefcase, DollarSign, X, Sparkles, ExternalLink, Copy, Check, Trash2, Pencil } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Procedure, Stage, StageStatus, ProcedureStatus, ChecklistItem, ChecklistStatus, ProcedureFinancialSummary, FinancialEntryListItem, PaginatedFinancialEntries, EntryTipo, EntryCategory, User as UserType } from "@/types";
 import { formatDate } from "@/lib/utils";
@@ -314,6 +314,105 @@ function StageRow({ stage, procedureId, pendingChecklistCount, onUpdate }: Stage
 
 // ── ProcedureDetailPage ───────────────────────────────────────────────────────
 
+// ── TagsEditor ────────────────────────────────────────────────────────────────
+
+function TagsEditor({ procedureId, tags, canEdit }: { procedureId: string; tags: string[]; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<string[]>(tags);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const save = useMutation({
+    mutationFn: async (next: string[]) => (await api.put(`/procedures/${procedureId}`, { tags: next })).data,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["procedure", procedureId] });
+      qc.invalidateQueries({ queryKey: ["procedures"] });
+      qc.invalidateQueries({ queryKey: ["workspace"] });
+      setEditing(false);
+      setError(null);
+    },
+    onError: () => setError("Não foi possível salvar as etiquetas."),
+  });
+
+  const startEdit = () => {
+    setDraft(tags);
+    setInput("");
+    setError(null);
+    setEditing(true);
+  };
+
+  const addFromInput = () => {
+    const parts = input.split(",").map((t) => t.trim()).filter(Boolean);
+    if (parts.length === 0) return draft;
+    const next = [...draft];
+    for (const t of parts) if (!next.some((x) => x.toLowerCase() === t.toLowerCase())) next.push(t);
+    setDraft(next);
+    setInput("");
+    return next;
+  };
+
+  if (!editing) {
+    return (
+      <>
+        {tags.map((t) => (
+          <span key={t} className="px-2 py-0.5 rounded bg-red-50 text-red-600 text-xs font-medium">
+            {t}
+          </span>
+        ))}
+        {canEdit && (
+          <button
+            onClick={startEdit}
+            className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-primary-600 px-1.5 py-0.5 rounded hover:bg-primary-50"
+            title="Editar etiquetas"
+          >
+            <Pencil size={12} />
+            {tags.length === 0 ? "Adicionar etiqueta" : "Editar"}
+          </button>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1.5 flex-wrap">
+      {draft.map((t) => (
+        <span key={t} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-50 text-red-600 text-xs font-medium">
+          {t}
+          <button onClick={() => setDraft(draft.filter((x) => x !== t))} title="Remover" className="hover:text-red-800">
+            <X size={11} />
+          </button>
+        </span>
+      ))}
+      <input
+        autoFocus
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === ",") {
+            e.preventDefault();
+            addFromInput();
+          }
+        }}
+        placeholder="Nova etiqueta..."
+        className="px-2 py-1 border border-gray-300 rounded text-xs w-36"
+      />
+      <button
+        onClick={() => save.mutate(addFromInput())}
+        disabled={save.isPending}
+        className="p-1 rounded text-green-600 hover:bg-green-50 disabled:opacity-40"
+        title="Salvar etiquetas"
+      >
+        <Check size={15} />
+      </button>
+      <button onClick={() => setEditing(false)} className="p-1 rounded text-gray-400 hover:bg-gray-100" title="Cancelar">
+        <X size={15} />
+      </button>
+      {error && <span className="text-xs text-red-600">{error}</span>}
+    </div>
+  );
+}
+
 export function ProcedureDetailPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
@@ -406,11 +505,7 @@ export function ProcedureDetailPage() {
               <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold border ${statusCls[p.status]}`}>
                 {statusLabel[p.status]}
               </span>
-              {p.tags.map((t) => (
-                <span key={t} className="px-2 py-0.5 rounded bg-red-50 text-red-600 text-xs font-medium">
-                  {t}
-                </span>
-              ))}
+              <TagsEditor procedureId={p.id} tags={p.tags} canEdit={isInternal} />
             </div>
             <p className="text-sm text-gray-500 mt-1">{p.procedure_type_label}</p>
           </div>
