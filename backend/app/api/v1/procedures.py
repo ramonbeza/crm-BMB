@@ -604,6 +604,9 @@ async def listar_anexos(
     return [_attachment_read(a) for a in attachments]
 
 
+MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+
+
 @router.post("/{procedure_id}/anexos", response_model=AttachmentRead, status_code=status.HTTP_201_CREATED)
 async def upload_anexo(
     procedure_id: UUID,
@@ -611,10 +614,10 @@ async def upload_anexo(
     db: Annotated[AsyncSession, Depends(get_session)],
     file: UploadFile = File(...),
 ):
+    import io
     from app.core.config import settings
     from app.models.procedure import ProcedureAttachment
     from minio import Minio
-    from minio.error import S3Error
 
     p = await db.scalar(sa.select(Procedure).where(Procedure.id == procedure_id))
     if not p:
@@ -622,15 +625,27 @@ async def upload_anexo(
 
     file_data = await file.read()
     file_size = len(file_data)
-    import io
-    storage_key = f"procedimentos/{procedure_id}/{file.filename}"
+    if file_size == 0:
+        raise HTTPException(status_code=422, detail="O arquivo está vazio.")
+    if file_size > MAX_ATTACHMENT_BYTES:
+        raise HTTPException(status_code=413, detail="Arquivo maior que o limite de 20 MB.")
 
+    filename = file.filename or "arquivo"
+    storage_key = f"procedimentos/{procedure_id}/{filename}"
+    content: bytes | None = None
+
+    # Tenta o MinIO; se não houver (produção no Railway) guarda o arquivo no banco.
     try:
+        import urllib3
         client = Minio(
             settings.MINIO_ENDPOINT,
             access_key=settings.MINIO_ACCESS_KEY,
             secret_key=settings.MINIO_SECRET_KEY,
             secure=settings.MINIO_SECURE,
+            # falha rápido quando não há MinIO (sem as 5 tentativas padrão)
+            http_client=urllib3.PoolManager(
+                timeout=urllib3.Timeout(connect=2, read=30), retries=urllib3.Retry(total=0)
+            ),
         )
         if not client.bucket_exists(settings.MINIO_BUCKET):
             client.make_bucket(settings.MINIO_BUCKET)
@@ -641,22 +656,75 @@ async def upload_anexo(
             length=file_size,
             content_type=file.content_type or "application/octet-stream",
         )
-    except S3Error as e:
-        raise HTTPException(status_code=500, detail=f"Erro ao salvar arquivo: {e}")
+    except Exception:
+        logger.warning("MinIO indisponível; anexo salvo no banco de dados", exc_info=False)
+        storage_key = f"db:{procedure_id}/{filename}"
+        content = file_data
 
     attachment = ProcedureAttachment(
         procedure_id=procedure_id,
         uploaded_by_id=current_user.id,
-        filename=file.filename or "arquivo",
+        filename=filename,
         content_type=file.content_type,
         file_size=file_size,
         storage_key=storage_key,
+        content=content,
     )
     db.add(attachment)
     await db.flush()
     await db.refresh(attachment, ["uploaded_by"])
 
     return _attachment_read(attachment)
+
+
+@router.get("/{procedure_id}/anexos/{attachment_id}/download")
+async def baixar_anexo(
+    procedure_id: UUID,
+    attachment_id: UUID,
+    current_user: InternalOnly,
+    db: Annotated[AsyncSession, Depends(get_session)],
+):
+    from urllib.parse import quote
+    from fastapi.responses import Response
+    from app.core.config import settings
+    from app.models.procedure import ProcedureAttachment
+    from sqlalchemy.orm import undefer
+
+    a = await db.scalar(
+        sa.select(ProcedureAttachment)
+        .options(undefer(ProcedureAttachment.content))
+        .where(
+            ProcedureAttachment.id == attachment_id,
+            ProcedureAttachment.procedure_id == procedure_id,
+        )
+    )
+    if not a:
+        raise HTTPException(status_code=404, detail="Anexo não encontrado")
+
+    data = a.content
+    if data is None:
+        from minio import Minio
+        try:
+            mc = Minio(
+                settings.MINIO_ENDPOINT,
+                access_key=settings.MINIO_ACCESS_KEY,
+                secret_key=settings.MINIO_SECRET_KEY,
+                secure=settings.MINIO_SECURE,
+            )
+            resp = mc.get_object(settings.MINIO_BUCKET, a.storage_key)
+            try:
+                data = resp.read()
+            finally:
+                resp.close()
+                resp.release_conn()
+        except Exception:
+            raise HTTPException(status_code=404, detail="Arquivo não encontrado no armazenamento.")
+
+    return Response(
+        content=data,
+        media_type=a.content_type or "application/octet-stream",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(a.filename)}"},
+    )
 
 
 @router.delete("/{procedure_id}/anexos/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -668,7 +736,6 @@ async def deletar_anexo(
 ):
     from app.core.config import settings
     from app.models.procedure import ProcedureAttachment
-    from app.models.user import UserRole
     from minio import Minio
 
     a = await db.scalar(
@@ -679,16 +746,17 @@ async def deletar_anexo(
     )
     if not a:
         raise HTTPException(status_code=404, detail="Anexo não encontrado")
-    try:
-        minio_client = Minio(
-            settings.MINIO_ENDPOINT,
-            access_key=settings.MINIO_ACCESS_KEY,
-            secret_key=settings.MINIO_SECRET_KEY,
-            secure=settings.MINIO_SECURE,
-        )
-        minio_client.remove_object(settings.MINIO_BUCKET, a.storage_key)
-    except Exception:
-        pass  # Se falhar no MinIO, ainda remove do banco
+    if not a.storage_key.startswith("db:"):
+        try:
+            minio_client = Minio(
+                settings.MINIO_ENDPOINT,
+                access_key=settings.MINIO_ACCESS_KEY,
+                secret_key=settings.MINIO_SECRET_KEY,
+                secure=settings.MINIO_SECURE,
+            )
+            minio_client.remove_object(settings.MINIO_BUCKET, a.storage_key)
+        except Exception:
+            pass  # Se falhar no MinIO, ainda remove do banco
 
     await db.delete(a)
     await db.flush()

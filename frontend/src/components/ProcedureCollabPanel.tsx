@@ -360,23 +360,47 @@ function AttachmentsTab({ procedureId }: { procedureId: string }) {
   const qc = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const { data: attachments = [] } = useQuery<ProcedureAttachment[]>({
     queryKey: ["procedure-attachments", procedureId],
     queryFn: () => api.get(`/procedures/${procedureId}/anexos`).then((r) => r.data),
   });
 
-  const handleUpload = async (file: File) => {
+  const handleUpload = async (files: FileList) => {
     setUploading(true);
-    const fd = new FormData();
-    fd.append("file", file);
+    setUploadError(null);
     try {
-      await api.post(`/procedures/${procedureId}/anexos`, fd, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      for (const file of Array.from(files)) {
+        const fd = new FormData();
+        fd.append("file", file);
+        try {
+          await api.post(`/procedures/${procedureId}/anexos`, fd, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
+        } catch (err) {
+          const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+          setUploadError(`Não foi possível enviar "${file.name}": ${detail ?? "erro inesperado, tente novamente."}`);
+        }
+      }
       qc.invalidateQueries({ queryKey: ["procedure-attachments", procedureId] });
     } finally {
       setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  const download = async (a: ProcedureAttachment) => {
+    try {
+      const res = await api.get(`/procedures/${procedureId}/anexos/${a.id}/download`, { responseType: "blob" });
+      const href = URL.createObjectURL(new Blob([res.data], { type: a.content_type ?? undefined }));
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = a.filename;
+      link.click();
+      URL.revokeObjectURL(href);
+    } catch {
+      setUploadError(`Não foi possível baixar "${a.filename}".`);
     }
   };
 
@@ -397,8 +421,9 @@ function AttachmentsTab({ procedureId }: { procedureId: string }) {
       <input
         ref={inputRef}
         type="file"
+        multiple
         className="hidden"
-        onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])}
+        onChange={(e) => e.target.files?.length && handleUpload(e.target.files)}
       />
       <button
         onClick={() => inputRef.current?.click()}
@@ -407,6 +432,10 @@ function AttachmentsTab({ procedureId }: { procedureId: string }) {
       >
         <Upload size={15} /> {uploading ? "Enviando..." : "Enviar arquivo"}
       </button>
+
+      {uploadError && (
+        <p className="text-red-600 text-xs bg-red-50 border border-red-200 rounded-lg px-3 py-2">{uploadError}</p>
+      )}
 
       {attachments.length === 0 && (
         <p className="text-sm text-gray-400 text-center py-6">Nenhum arquivo anexado.</p>
@@ -417,7 +446,13 @@ function AttachmentsTab({ procedureId }: { procedureId: string }) {
           <div key={a.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-100">
             <FileText size={16} className="text-gray-400 shrink-0" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-800 truncate">{a.filename}</p>
+              <button
+                onClick={() => download(a)}
+                className="text-sm font-medium text-gray-800 hover:text-primary-700 hover:underline truncate max-w-full text-left"
+                title="Baixar arquivo"
+              >
+                {a.filename}
+              </button>
               <p className="text-xs text-gray-400">
                 {a.uploaded_by_name ?? "—"} · {formatDate(a.created_at)}
                 {a.file_size ? ` · ${fmt(a.file_size)}` : ""}

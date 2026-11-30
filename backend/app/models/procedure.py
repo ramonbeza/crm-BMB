@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from enum import Enum
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -277,6 +277,8 @@ class ProcedureAttachment(Base, UUIDMixin, TimestampMixin):
     content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
     file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     storage_key: Mapped[str] = mapped_column(String(1000), nullable=False)
+    # Quando não há MinIO disponível (ex.: produção no Railway), o arquivo fica no próprio banco
+    content: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
 
     procedure = relationship("Procedure", foreign_keys=[procedure_id])
     uploaded_by = relationship("User", foreign_keys=[uploaded_by_id])
