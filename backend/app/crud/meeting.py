@@ -55,6 +55,7 @@ class CRUDMeeting(CRUDBase[Meeting]):
             updated_at=m.updated_at,
             client_name=_client_display(m.client) if m.client else None,
             user_name=m.user.name if m.user else None,
+            google_event_id=m.google_event_id,
         )
 
     async def create_meeting(
@@ -87,9 +88,10 @@ class CRUDMeeting(CRUDBase[Meeting]):
             "duration_minutes", "reception_type", "subject", "summary", "status",
             "recurrence_type", "recurrence_days", "recurrence_end_date",
         )
+        clearable = ("client_id", "user_id")  # podem ser limpos enviando null explicitamente
         for field in updatable:
             val = getattr(obj_in, field)
-            if val is not None:
+            if val is not None or (field in clearable and field in obj_in.model_fields_set):
                 setattr(db_obj, field, val)
         db.add(db_obj)
         await db.flush()

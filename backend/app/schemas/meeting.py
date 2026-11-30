@@ -48,6 +48,8 @@ class MeetingRead(MeetingBase):
     user_name: str | None = None
     google_event_id: str | None = None
     meeting_category_label: str | None = None
+    # Resultado da sincronização com o Google Calendar do responsável (só nas respostas de criar/editar)
+    google_sync: str | None = None
 
     model_config = {"from_attributes": True}
 

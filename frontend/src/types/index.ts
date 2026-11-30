@@ -115,6 +115,7 @@ export interface Meeting {
   client_name: string | null;
   user_name: string | null;
   google_event_id: string | null;
+  google_sync?: "synced" | "not_connected" | "error" | null;
 }
 
 export interface PaginatedMeetings {

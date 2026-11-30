@@ -226,104 +226,28 @@ async def google_disconnect(
     return {"status": "disconnected"}
 
 
-@router.post("/google/sync-meeting/{meeting_id}", summary="Sincronizar reunião com Google Calendar")
+@router.post("/google/sync-meeting/{meeting_id}", summary="Sincronizar reunião com o Google Calendar do responsável")
 async def sync_meeting_to_google(
     meeting_id: uuid.UUID,
     current_user: InternalOnly,
     db: Annotated[AsyncSession, Depends(get_session)],
 ) -> dict[str, Any]:
-    """Cria ou atualiza um evento no Google Calendar para a reunião informada."""
-    from app.models.meeting import Meeting
-    from app.models.client import Client, ClientPF, ClientPJ, ClientType
-    from sqlalchemy.orm import selectinload
+    """Cria/atualiza o evento na agenda Google do responsável (ou do usuário atual, se não houver responsável)."""
+    from app.core import google_calendar
+    from app.crud.meeting import crud_meeting
 
-    # Busca token do usuário
-    token_row = (
-        await db.execute(
-            sa.select(GoogleCalendarToken).where(
-                GoogleCalendarToken.user_id == current_user.id
-            )
-        )
-    ).scalar_one_or_none()
-    if not token_row:
-        raise HTTPException(
-            status_code=400,
-            detail="Google Calendar não conectado. Acesse /api/v1/integrations/google/auth-url para autorizar.",
-        )
-
-    # Busca reunião
-    meeting = (
-        await db.execute(
-            sa.select(Meeting)
-            .options(
-                selectinload(Meeting.client).selectinload(Client.pf_data),
-                selectinload(Meeting.client).selectinload(Client.pj_data),
-                selectinload(Meeting.user),
-            )
-            .where(Meeting.id == meeting_id)
-        )
-    ).scalar_one_or_none()
+    meeting = await crud_meeting.get_full(db, meeting_id)
     if not meeting:
         raise HTTPException(status_code=404, detail="Reunião não encontrada.")
 
-    # Nome do cliente
-    client_name = "Cliente"
-    if meeting.client:
-        c = meeting.client
-        if c.client_type == ClientType.PF and c.pf_data:
-            client_name = c.pf_data.name
-        elif c.client_type == ClientType.PJ and c.pj_data:
-            client_name = c.pj_data.company_name
-
-    creds = _creds_from_token(token_row)
-    service = build("calendar", "v3", credentials=creds)
-
-    from datetime import timedelta
-
-    start_dt = meeting.scheduled_at.isoformat()
-    end_dt = (meeting.scheduled_at + timedelta(hours=1)).isoformat()
-
-    event_body: dict[str, Any] = {
-        "summary": f"[CRM] {meeting.subject or 'Reunião'} — {client_name}",
-        "description": meeting.summary or "",
-        "start": {"dateTime": start_dt},
-        "end": {"dateTime": end_dt},
-    }
-
-    # Upsert: se já existe google_event_id na reunião, atualiza; senão cria
-    google_event_id: str | None = getattr(meeting, "google_event_id", None)
-    try:
-        if google_event_id:
-            event = (
-                service.events()
-                .update(
-                    calendarId=token_row.calendar_id,
-                    eventId=google_event_id,
-                    body=event_body,
-                )
-                .execute()
-            )
-        else:
-            event = (
-                service.events()
-                .insert(calendarId=token_row.calendar_id, body=event_body)
-                .execute()
-            )
-            meeting.google_event_id = event["id"]
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Erro na API do Google Calendar: {exc}")
-
-    # Persiste google_event_id da reunião + salva novo access_token se foi renovado
-    if creds.token and creds.token != token_row.access_token:
-        token_row.access_token = creds.token
-        if creds.expiry:
-            expiry = creds.expiry
-            if expiry.tzinfo is None:
-                expiry = expiry.replace(tzinfo=timezone.utc)
-            token_row.token_expiry = expiry
-    await db.commit()
-
-    return {"google_event_id": event.get("id"), "html_link": event.get("htmlLink")}
+    owner_id = meeting.user_id or current_user.id
+    result = await google_calendar.sync_meeting(db, meeting, owner_user_id=owner_id)
+    if result == google_calendar.NOT_CONNECTED:
+        who = "O responsável pelo atendimento não conectou" if meeting.user_id else "Você não conectou"
+        raise HTTPException(status_code=400, detail=f"{who} o Google Calendar. Conecte em Integrações.")
+    if result == google_calendar.ERROR:
+        raise HTTPException(status_code=502, detail="Erro na API do Google Calendar.")
+    return {"google_event_id": meeting.google_event_id, "html_link": None}
 
 
 # ── ViaCEP ───────────────────────────────────────────────────────────────────

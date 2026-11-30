@@ -17,6 +17,7 @@ import type {
   PaginatedMeetings,
   RecurrenceType,
   ReceptionType,
+  User,
 } from "@/types";
 
 // ── category config ────────────────────────────────────────────────────────────
@@ -24,18 +25,17 @@ import type {
 interface CategoryConfig {
   label: string;
   color: string;
-  needsClient: boolean;
 }
 
 const CATEGORIES: Record<MeetingCategory, CategoryConfig> = {
-  reuniao_cliente:  { label: "Reunião com Cliente",      color: "#2563eb", needsClient: true  },
-  audiencia:        { label: "Audiência / Sessão",        color: "#7c3aed", needsClient: false },
-  cartorio:         { label: "Diligência em Cartório",    color: "#0891b2", needsClient: false },
-  prefeitura:       { label: "Diligência na Prefeitura",  color: "#0d9488", needsClient: false },
-  reuniao_interna:  { label: "Reunião Interna",           color: "#4f46e5", needsClient: false },
-  visita_imovel:    { label: "Visita ao Imóvel",          color: "#ea580c", needsClient: true  },
-  prazo:            { label: "Prazo / Vencimento",        color: "#dc2626", needsClient: false },
-  outro:            { label: "Outro",                     color: "#6b7280", needsClient: false },
+  reuniao_cliente:  { label: "Reunião com Cliente",      color: "#2563eb" },
+  audiencia:        { label: "Audiência / Sessão",        color: "#7c3aed" },
+  cartorio:         { label: "Diligência em Cartório",    color: "#0891b2" },
+  prefeitura:       { label: "Diligência na Prefeitura",  color: "#0d9488" },
+  reuniao_interna:  { label: "Reunião Interna",           color: "#4f46e5" },
+  visita_imovel:    { label: "Visita ao Imóvel",          color: "#ea580c" },
+  prazo:            { label: "Prazo / Vencimento",        color: "#dc2626" },
+  outro:            { label: "Outro",                     color: "#6b7280" },
 };
 
 const RECURRENCE_LABELS: Record<RecurrenceType, string> = {
@@ -95,6 +95,7 @@ interface FormState {
   id?: string;
   meeting_category: MeetingCategory;
   client_id: string;
+  user_id: string;
   scheduled_at: string;
   duration_minutes: number;
   reception_type: ReceptionType;
@@ -110,6 +111,7 @@ interface FormState {
 const emptyForm = (date?: string): FormState => ({
   meeting_category: "reuniao_cliente",
   client_id: "",
+  user_id: "",
   scheduled_at: date ? `${date}T09:00` : "",
   duration_minutes: 60,
   reception_type: "presencial",
@@ -152,14 +154,24 @@ export function MeetingsPage() {
     queryKey: ["clients-picker", clientSearch],
     queryFn: async () =>
       (await api.get<PaginatedClients>(`/clients?page_size=10&search=${encodeURIComponent(clientSearch)}`)).data,
-    enabled: open && catCfg.needsClient,
+    enabled: open,
+  });
+
+  const { data: users } = useQuery({
+    queryKey: ["users-internal"],
+    queryFn: async () => {
+      const res = await api.get<User[]>("/users");
+      return res.data.filter((u) => u.is_active && u.role !== "despachante_externo");
+    },
+    enabled: open,
   });
 
   const save = useMutation({
     mutationFn: async (f: FormState) => {
       const payload = {
         meeting_category: f.meeting_category,
-        client_id: catCfg.needsClient && f.client_id ? f.client_id : null,
+        client_id: f.client_id || null,
+        user_id: f.user_id || null,
         scheduled_at: new Date(f.scheduled_at).toISOString(),
         duration_minutes: f.duration_minutes,
         reception_type: f.reception_type,
@@ -174,10 +186,15 @@ export function MeetingsPage() {
       if (f.id) return (await api.put(`/meetings/${f.id}`, payload)).data;
       return (await api.post("/meetings", payload)).data;
     },
-    onSuccess: () => {
+    onSuccess: (data: Meeting) => {
       qc.invalidateQueries({ queryKey: ["meetings"] });
       qc.invalidateQueries({ queryKey: ["dashboard-kpis"] });
       setSaveError(null);
+      if (data.google_sync === "not_connected") {
+        window.alert(`Compromisso salvo. ${data.user_name ?? "O responsável"} ainda não conectou o Google Calendar (Integrações), então não foi enviado à agenda pessoal dele(a).`);
+      } else if (data.google_sync === "error") {
+        window.alert("Compromisso salvo, mas houve erro ao enviar para o Google Calendar do responsável.");
+      }
       setOpen(false);
     },
     onError: (err: unknown) => {
@@ -222,13 +239,14 @@ export function MeetingsPage() {
         : m.meeting_category_label
         ? `[${m.meeting_category_label}] ${m.subject}`
         : m.subject;
+      const resp = m.user_name ? ` (${m.user_name.split(" ")[0]})` : "";
       const duration = durationStr(m.duration_minutes ?? 60);
       const rrule = toFcRrule(m);
 
       return rrule
         ? {
             id: m.id,
-            title,
+            title: title + resp,
             rrule,
             duration,
             backgroundColor: cfg.color,
@@ -237,7 +255,7 @@ export function MeetingsPage() {
           }
         : {
             id: m.id,
-            title,
+            title: title + resp,
             start: m.scheduled_at,
             end: new Date(
               new Date(m.scheduled_at).getTime() + (m.duration_minutes ?? 60) * 60_000,
@@ -265,6 +283,7 @@ export function MeetingsPage() {
       id: m.id,
       meeting_category: m.meeting_category,
       client_id: m.client_id ?? "",
+      user_id: m.user_id ?? "",
       scheduled_at: m.scheduled_at.slice(0, 16),
       duration_minutes: m.duration_minutes ?? 60,
       reception_type: m.reception_type,
@@ -279,11 +298,7 @@ export function MeetingsPage() {
     setOpen(true);
   };
 
-  const isValid = Boolean(
-    form.subject &&
-    form.scheduled_at &&
-    (!catCfg.needsClient || form.client_id),
-  );
+  const isValid = Boolean(form.subject && form.scheduled_at);
 
   // Weekday toggle for weekly/biweekly
   const selectedDays = new Set(form.recurrence_days ? form.recurrence_days.split(",") : []);
@@ -360,8 +375,7 @@ export function MeetingsPage() {
                 <select
                   value={form.meeting_category}
                   onChange={(e) => {
-                    setForm({ ...form, meeting_category: e.target.value as MeetingCategory, client_id: "" });
-                    setClientSearch("");
+                    setForm({ ...form, meeting_category: e.target.value as MeetingCategory });
                   }}
                   className={inputCls}
                 >
@@ -386,10 +400,10 @@ export function MeetingsPage() {
                 />
               </div>
 
-              {/* Cliente (condicional) */}
-              {catCfg.needsClient && (
+              {/* Cliente (opcional) */}
+              {(
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Cliente *</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Cliente (opcional)</label>
                   <input
                     placeholder="Buscar por nome, CPF ou CNPJ..."
                     value={clientSearch}
@@ -401,13 +415,33 @@ export function MeetingsPage() {
                     onChange={(e) => setForm({ ...form, client_id: e.target.value })}
                     className={`${inputCls} bg-white`}
                   >
-                    <option value="">— selecione —</option>
+                    <option value="">— sem cliente —</option>
                     {clients?.items.map((c) => (
                       <option key={c.id} value={c.id}>{c.display_name} ({c.document})</option>
                     ))}
                   </select>
                 </div>
               )}
+
+              {/* Responsável pelo atendimento (opcional) */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Responsável pelo atendimento (opcional)</label>
+                <select
+                  value={form.user_id}
+                  onChange={(e) => setForm({ ...form, user_id: e.target.value })}
+                  className={`${inputCls} bg-white`}
+                >
+                  <option value="">— sem responsável —</option>
+                  {(users ?? []).map((u) => (
+                    <option key={u.id} value={u.id}>{u.name}</option>
+                  ))}
+                </select>
+                {form.user_id && (
+                  <p className="text-xs text-gray-400 mt-1">
+                    O compromisso será enviado ao Google Calendar pessoal do responsável (se ele tiver conectado em Integrações).
+                  </p>
+                )}
+              </div>
 
               {/* Data/hora + Duração */}
               <div className="grid grid-cols-2 gap-4">
